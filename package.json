@@ -1,0 +1,43 @@
+{
+  "name": "uema-digital-repo",
+  "version": "1.0.0",
+  "description": "Repositório Digital UEMA - Sistema de gerenciamento de informações, processos e documentos",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/mobile",
+    "apps/backend",
+    "packages/shared"
+  ],
+  "scripts": {
+    "web": "npm run dev --workspace=apps/web",
+    "mobile": "npm run start --workspace=apps/mobile",
+    "backend": "npm run dev --workspace=apps/backend",
+    "dev:all": "concurrently \"npm run web\" \"npm run backend\"",
+    "build:web": "npm run build --workspace=apps/web",
+    "build:backend": "npm run build --workspace=apps/backend",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uema/digital-repo.git"
+  },
+  "keywords": [
+    "uema",
+    "repositorio-digital",
+    "gestao-documental",
+    "react",
+    "react-native",
+    "typescript"
+  ],
+  "author": "UEMA",
+  "license": "MIT"
+}
