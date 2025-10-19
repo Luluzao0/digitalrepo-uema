@@ -1,58 +1,127 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, Alert, Platform } from 'react-native';
 import { useState } from 'react';
+import API_CONFIG from './config';
 
-// ⚠️ IMPORTANTE: Altere este IP para o IP da sua máquina se estiver usando celular físico
-const API_URL = 'http://10.0.2.2:3001/api'; // Android Emulator
-// Para celular físico use: 'http://192.168.X.X:3001/api'
+// Usar configuração do arquivo config.js
+const API_URL = API_CONFIG.API_URL;
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [email, setEmail] = useState('admin@uema.br');
-  const [password, setPassword] = useState('admin123');
+  const [password, setPassword] = useState('Admin@2024');
   const [user, setUser] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState(null);
+
+  // Testar conexão com o servidor ao iniciar o app
+  const testConnection = async () => {
+    console.log(`🧪 Testando conexão com ${API_URL}/test`);
+    console.log(`📱 Plataforma: ${Platform.OS}`);
+    console.log(`🔧 Modo dev: ${__DEV__}`);
+    try {
+      const response = await fetch(`${API_URL}/test`);
+      const data = await response.json();
+      console.log(`✅ Servidor está respondendo:`, data);
+      setConnectionStatus('connected');
+    } catch (error) {
+      console.error(`❌ Servidor não está respondendo:`, error.message);
+      setConnectionStatus('disconnected');
+    }
+  };
 
   const handleLogin = async () => {
     setLoading(true);
+    console.log(`🔐 Tentando login em: ${API_URL}/auth/login`);
+    console.log(`📧 Email: ${email}`);
+    
+    // Criar um AbortController com timeout de 30 segundos
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    
     try {
+      console.log(`⏱️ Enviando requisição POST...`);
+      const startTime = Date.now();
+      
       const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ email, password }),
+        signal: controller.signal,
       });
       
+      const duration = Date.now() - startTime;
+      console.log(`✓ Resposta recebida em ${duration}ms`);
+      console.log(`📊 Status da resposta: ${response.status}`);
+      console.log(`📋 Headers:`, response.headers);
+      
       const data = await response.json();
+      console.log(`📦 Dados recebidos:`, data);
       
       if (response.ok) {
+        console.log(`✅ Login bem-sucedido para: ${email}`);
         setUser(data.user);
         setIsLoggedIn(true);
         loadDocuments(data.token);
       } else {
-        Alert.alert('Erro', data.message || 'Login falhou');
+        console.error(`❌ Erro no login (${response.status}):`, data);
+        Alert.alert('Erro de Login', data.message || data.errors?.[0]?.msg || 'Login falhou');
       }
     } catch (error) {
-      Alert.alert('Erro de Conexão', 'Não foi possível conectar ao servidor. Verifique se o backend está rodando.');
-      console.error(error);
+      if (error.name === 'AbortError') {
+        console.error(`⏱️ TIMEOUT: Requisição excedeu 30 segundos`);
+        Alert.alert(
+          'Timeout de Conexão',
+          `Servidor não respondeu em tempo hábil.\n\nURL: ${API_URL}\n\nVerifique:\n1. Backend rodando?\n2. Porta 5000 aberta?\n3. Rede conectada?`
+        );
+      } else {
+        console.error(`🚨 Erro de conexão:`, error.message);
+        console.error(`Detalhes:`, error);
+        Alert.alert(
+          'Erro de Conexão',
+          `Não foi possível conectar a ${API_URL}\n\nErro: ${error.message}\n\nDica: Clique em "Testar Conexão" para diagnóstico`
+        );
+      }
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   };
 
   const loadDocuments = async (token) => {
     try {
+      console.log(`📄 Carregando documentos com token...`);
       const response = await fetch(`${API_URL}/documents`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
       });
+      
+      console.log(`📊 Status: ${response.status}`);
       const data = await response.json();
-      setDocuments(data.data || []);
+      console.log(`📦 Documentos recebidos:`, data);
+      
+      // Tentar diferentes estruturas de resposta
+      let docsArray = [];
+      if (Array.isArray(data)) {
+        docsArray = data;
+      } else if (data.data && Array.isArray(data.data)) {
+        docsArray = data.data;
+      } else if (data.documents && Array.isArray(data.documents)) {
+        docsArray = data.documents;
+      } else {
+        console.warn(`⚠️ Estrutura de documentos não reconhecida:`, data);
+        docsArray = [];
+      }
+      
+      console.log(`✅ ${docsArray.length} documentos carregados`);
+      setDocuments(docsArray);
     } catch (error) {
-      console.error('Erro ao carregar documentos:', error);
+      console.error('❌ Erro ao carregar documentos:', error);
+      setDocuments([]);
     }
   };
 
@@ -107,10 +176,20 @@ export default function App() {
             </Text>
           </TouchableOpacity>
 
+          <TouchableOpacity 
+            style={[styles.testButton, connectionStatus === 'connected' ? styles.testButtonSuccess : styles.testButtonError]}
+            onPress={testConnection}
+            disabled={loading}
+          >
+            <Text style={styles.testButtonText}>
+              {connectionStatus === null ? '🧪 Testar Conexão' : connectionStatus === 'connected' ? '✅ Conectado' : '❌ Desconectado'}
+            </Text>
+          </TouchableOpacity>
+
           <Text style={styles.hint}>
             Credenciais padrão:{'\n'}
             Email: admin@uema.br{'\n'}
-            Senha: admin123
+            Senha: Admin@2024
           </Text>
         </View>
       </View>
@@ -137,7 +216,7 @@ export default function App() {
         {/* Estatísticas */}
         <View style={styles.statsContainer}>
           <View style={[styles.statCard, { borderLeftColor: '#1e40af' }]}>
-            <Text style={styles.statNumber}>{documents.length}</Text>
+            <Text style={styles.statNumber}>{Array.isArray(documents) ? documents.length : 0}</Text>
             <Text style={styles.statLabel}>Documentos</Text>
           </View>
           <View style={[styles.statCard, { borderLeftColor: '#16a34a' }]}>
@@ -148,13 +227,13 @@ export default function App() {
 
         <Text style={styles.sectionTitle}>📄 Documentos Recentes</Text>
         
-        {documents.length === 0 ? (
+        {!Array.isArray(documents) || documents.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>Nenhum documento encontrado</Text>
             <Text style={styles.emptyHint}>Os documentos aparecerão aqui quando cadastrados</Text>
           </View>
         ) : (
-          documents.slice(0, 10).map((doc) => (
+          Array.isArray(documents) && documents.slice(0, 10).map((doc) => (
             <View key={doc.id} style={styles.card}>
               <Text style={styles.cardTitle} numberOfLines={2}>{doc.title}</Text>
               <Text style={styles.cardSubtitle}>{doc.sector} • {doc.type}</Text>
@@ -261,6 +340,28 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  testButton: {
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+    backgroundColor: '#e5e5e5',
+    borderWidth: 1,
+    borderColor: '#ccc',
+  },
+  testButtonSuccess: {
+    backgroundColor: '#dcfce7',
+    borderColor: '#16a34a',
+  },
+  testButtonError: {
+    backgroundColor: '#fee2e2',
+    borderColor: '#dc2626',
+  },
+  testButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
   },
   hint: {
     textAlign: 'center',
